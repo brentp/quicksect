@@ -15,6 +15,66 @@ except ImportError:
 import operator
 import random
 
+
+def add_half_open(tree, start, end):
+    tree.add(start, end - 1)
+
+
+def search_half_open(tree, start, end):
+    found = tree.search(start, end - 1)
+    return sorted((i.start, i.end + 1) for i in found)
+
+
+def search_ranges(tree, start, end):
+    return sorted((i.start, i.end) for i in tree.search(start, end))
+
+
+class ClosedEndpointTestCase(unittest.TestCase):
+    """Closed endpoints; ranges are nonempty and integer."""
+
+    def setUp(self):
+        self.tree = IntervalTree()
+        self.tree.add(10, 20)
+
+    def test_touching_at_start(self):
+        # query ends exactly where the stored interval starts
+        self.assertEqual(search_ranges(self.tree, 5, 10), [(10, 20)])
+
+    def test_touching_at_end(self):
+        # query starts exactly where the stored interval ends
+        self.assertEqual(search_ranges(self.tree, 20, 25), [(10, 20)])
+
+    def test_disjoint_control(self):
+        self.assertEqual(search_ranges(self.tree, 5, 9), [])
+        self.assertEqual(search_ranges(self.tree, 21, 25), [])
+
+    def test_touching_among_several(self):
+        tree = IntervalTree()
+        for start, end in [(10, 20), (30, 40), (50, 60)]:
+            tree.add(start, end)
+        self.assertEqual(search_ranges(tree, 20, 30), [(10, 20), (30, 40)])
+        self.assertEqual(search_ranges(tree, 40, 50), [(30, 40), (50, 60)])
+        self.assertEqual(search_ranges(tree, 21, 29), [])
+
+    def test_half_open_migration_recipe(self):
+        # same recipe as README.rst: store end - 1, query end - 1 (integers only)
+        tree = IntervalTree()
+        add_half_open(tree, 10, 20)
+        self.assertEqual(search_half_open(tree, 5, 10), [])
+        self.assertEqual(search_half_open(tree, 20, 25), [])
+        self.assertEqual(search_half_open(tree, 5, 11), [(10, 20)])
+        self.assertEqual(search_half_open(tree, 19, 25), [(10, 20)])
+
+    def test_half_open_smallest_range(self):
+        # [5, 6) holds one integer and maps to the closed range (5, 5)
+        tree = IntervalTree()
+        add_half_open(tree, 5, 6)
+        self.assertEqual(search_ranges(tree, 5, 5), [(5, 5)])
+        self.assertEqual(search_half_open(tree, 5, 6), [(5, 6)])
+        self.assertEqual(search_half_open(tree, 4, 5), [])
+        self.assertEqual(search_half_open(tree, 6, 7), [])
+
+
 class NeighborTestCase(unittest.TestCase):
 
     def setUp(self):
