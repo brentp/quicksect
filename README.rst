@@ -51,6 +51,68 @@ Most common use will be via IntervalTree:
 
 Thats pretty much everything you need to know about the tree.
 
+Endpoints and Migration
+-----------------------
+
+``search``, ``find`` and ``intersect`` treat the stored interval and the query
+as closed ranges: a stored interval is returned when ``interval.start <= end``
+and ``interval.end >= start``. Ranges that only touch at one coordinate
+therefore match. The examples below assume well-formed, nonempty stored and
+query ranges (``start < end``).
+
+    >>> touch = IntervalTree()
+    >>> touch.add(10, 20)
+    >>> touch.search(5, 10)
+    [Interval(10, 20)]
+    >>> touch.search(20, 25)
+    [Interval(10, 20)]
+    >>> touch.search(21, 25)
+    []
+
+In issue #8, bx-python's ``find(5, 10)`` on a stored ``(10, 20)`` was reported
+to return ``[]``, i.e. half-open treatment; this is a difference in endpoint
+convention. To migrate nonempty half-open ``[start, end)`` ranges with integer
+coordinates, store ``end - 1`` and query with ``end - 1``, then add 1 back to
+each result end:
+
+    >>> def add_half_open(tree, start, end):
+    ...     tree.add(start, end - 1)
+
+    >>> def search_half_open(tree, start, end):
+    ...     found = tree.search(start, end - 1)
+    ...     return sorted((i.start, i.end + 1) for i in found)
+
+    >>> half = IntervalTree()
+    >>> add_half_open(half, 10, 20)
+    >>> search_half_open(half, 5, 10)
+    []
+    >>> search_half_open(half, 20, 25)
+    []
+    >>> search_half_open(half, 5, 11)
+    [(10, 20)]
+    >>> search_half_open(half, 19, 25)
+    [(10, 20)]
+
+    >>> single = IntervalTree()
+    >>> add_half_open(single, 5, 6)
+    >>> single.search(5, 5)
+    [Interval(5, 5)]
+    >>> search_half_open(single, 5, 6)
+    [(5, 6)]
+    >>> search_half_open(single, 4, 5)
+    []
+    >>> search_half_open(single, 6, 7)
+    []
+
+This recipe applies only to integer coordinates: ``end - 1`` is the last
+included coordinate only for whole numbers, so do not use it with fractional
+values such as ``[0.25, 0.75)``; the integer-typed API can silently truncate
+them and return wrong results. It also requires nonempty ranges
+(``start < end``), since an empty half-open range cannot be converted this
+way. The smallest valid range, ``[n, n + 1)``, maps to the closed range
+``(n, n)``. It covers ``search``, ``find`` and ``intersect`` only, not
+``left`` or ``right``.
+
 
 Test
 ----
